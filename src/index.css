@@ -1,0 +1,136 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sm-bg: #FAF9F6;
+  --sm-card: #FFFFFF;
+  --sm-text: #0F172A;
+  --sm-text-secondary: #475569;
+  --sm-primary: #0F766E;
+  --sm-secondary: #1D4ED8;
+  --sm-border: #E5E7EB;
+  --sm-font-scale: 1;
+}
+
+/* High Contrast Mode (WCAG AAA-friendly surface contrast) */
+html.high-contrast {
+  --sm-bg: #FFFFFF;
+  --sm-card: #FFFFFF;
+  --sm-text: #000000;
+  --sm-text-secondary: #1E293B;
+  --sm-primary: #003399;
+  --sm-secondary: #004D40;
+  --sm-border: #000000;
+}
+
+html.high-contrast body {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+html.high-contrast .bg-white,
+html.high-contrast .bg-surface-card,
+html.high-contrast .bg-surface-bg {
+  background-color: #FFFFFF !important;
+  border-color: #000000 !important;
+}
+
+html.high-contrast .text-ink-secondary,
+html.high-contrast .text-ink-muted,
+html.high-contrast .text-slate-600,
+html.high-contrast .text-slate-500 {
+  color: #111827 !important;
+}
+
+html.high-contrast a:not(.no-hc-underline),
+html.high-contrast button {
+  outline-offset: 2px;
+}
+
+html.high-contrast .border,
+html.high-contrast [class*="border-slate"] {
+  border-color: #000000 !important;
+  border-width: 1.5px;
+}
+
+/* Font Size Scaling using root rem so layout reflows cleanly without overlapping */
+html {
+  font-size: calc(16px * var(--sm-font-scale, 1));
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--sm-bg);
+  color: var(--sm-text);
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Telugu', system-ui, sans-serif;
+  line-height: 1.6;
+  overflow-x: clip;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Telugu and Hindi font priority when lang="te" or lang="hi" */
+html[lang="te"] body {
+  font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+html[lang="hi"] body {
+  font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+/* Reduced Motion */
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clear, unmistakable keyboard focus indicators (WCAG 2.2 Focus Appearance) */
+*:focus-visible {
+  outline: 3px solid #0F766E;
+  outline-offset: 2px;
+}
+
+html.high-contrast *:focus-visible {
+  outline: 4px solid #000000;
+  outline-offset: 3px;
+}
+
+/* Skip to content link */
+.skip-link {
+  position: absolute;
+  top: -120px;
+  left: 16px;
+  z-index: 100;
+  background: #0F766E;
+  color: #FFFFFF;
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* Minimum 48x48px touch target helper for WCAG 2.2 & elderly/mobility access */
+.touch-target {
+  min-height: 48px;
+  min-width: 48px;
+}

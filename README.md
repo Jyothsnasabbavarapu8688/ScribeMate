@@ -1,35 +1,62 @@
-# ScribeMate Backend (Firebase demo)
+# ScribeMate — An Inclusive Assistance and Volunteer Matching Platform
 
-## Run it
-1. Install once:  npm i -g firebase-tools   (needs Node 20 and Java 11+ for the emulators)
-2. cd functions && npm install && npm run build && cd ..
-3. Terminal A:  firebase emulators:start
-   (keep `cd functions && npm run build:watch` running in Terminal C if you edit code)
-4. Terminal B:  node scripts/test-flow.js     <- runs the full demo flow
-5. Open http://localhost:4000 to show data in the Emulator UI during your presentation.
+Tagline: **"Find the Right Assistance, at the Right Time."**
 
-## Callable functions (for the frontend person)
-All take {data} and need a logged-in user. Role comes from users/{uid}.role.
+ScribeMate connects beneficiaries who require examination scribes, document reading, form filling, hospital accompaniment, or everyday support with verified volunteers, authorized caregivers, and institutions.
 
-| Function | Role | Input | Output |
-|---|---|---|---|
-| registerVolunteer | volunteer | fullName, qualificationLevel, age, languages[], skills[], availableDates[] (YYYY-MM-DD), institutionId? | {ok, status:"pending"} |
-| approveVolunteer | admin/institution | volunteerId | {ok} |
-| createRequest | beneficiary | category ("exam"/"general"), examId (exam only), date, language, location, skillsNeeded[]? | {requestId} |
-| matchVolunteers | beneficiary/admin/institution | requestId | {primaryId, backupId} |
-| approveMatch | beneficiary/institution/admin | requestId | {ok} |
-| cancelMatch | beneficiary/volunteer/admin | requestId | {outcome: "backup_promoted" or "request_reopened"} |
+## Tech Stack
 
-Request status: pending -> matched -> confirmed (or back to pending on cancel)
-Match status: proposed -> confirmed / cancelled
+- **React 18 + Vite**
+- **Tailwind CSS**
+- **React Router DOM**
+- **Framer Motion** (respecting Reduced Motion preferences)
+- **Lucide React**
+- **React Hook Form + Zod**
+- **Recharts**
+- **i18next / react-i18next** (English & Telugu)
+- **Web Speech API** (Speech-to-Text booking + Text-to-Speech accessibility controls)
+- **Firebase SDK** (Auth, Firestore, Storage, Cloud Functions ready)
 
-Frontend (web SDK) call example:
-  import { getFunctions, httpsCallable, connectFunctionsEmulator } from "firebase/functions";
-  const fn = httpsCallable(getFunctions(), "createRequest");
-  const res = await fn({ category: "exam", examId: "DEMO-EXAM", date: "2026-12-22", language: "telugu", location: "Kakinada" });
+## Installation & Local Development
 
-## Notes
-- Clients can never write to Firestore directly (see firestore.rules). Everything goes through functions.
-- examRules/DEMO-EXAM holds demo numbers. Replace with the real values from the 1 Aug 2025 DEPwD guidelines.
-- The examination authority has the final say on scribe eligibility; matching only proposes.
-- Notifications are saved as documents in `notifications` (real push/SMS/email is "planned next").
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+2. Configure environment variables (optional — runs in clearly-labeled **Demo Mode** with synthetic data by default):
+   ```bash
+   cp .env.example .env
+   ```
+   Fill in `VITE_FIREBASE_*` values and set `VITE_USE_DEMO_MODE=false` when connecting a live Firebase project.
+
+3. Start the development server:
+   ```bash
+   npm run dev
+   ```
+
+4. Build for production:
+   ```bash
+   npm run build
+   ```
+
+## Automated Testing
+
+Run unit, role workflow, i18n, and `axe-core` WCAG accessibility tests:
+```bash
+npm test
+```
+
+## Architecture Overview
+
+- `src/components/ui` — Reusable accessible UI primitives (Button, Card, Input, Modal, StatusBadge, Table, CalendarView)
+- `src/components/accessibility` — Always-available WCAG 2.2 AA Accessibility Panel & triggers
+- `src/features/auth` — Login, Registration (Beneficiary, Volunteer, Caregiver, Institution), Forgot/Reset Password, Email Verification, Complete Profile
+- `src/features/beneficiary` — Beneficiary Dashboard & 6-step Assistance Booking Wizard (with Voice Input fallback)
+- `src/features/matching` — Smart Volunteer Matching interface with privacy masking & authority disclaimers
+- `src/features/requests` — Accessible visual Request Tracking timeline & status history
+- `src/features/volunteer` — Volunteer Dashboard, Availability Calendar, Document Verification, Training
+- `src/features/caregiver` — Consent-bounded Caregiver Dashboard
+- `src/features/institution` — Institution Scribe Panel & Approval Queue
+- `src/features/admin` — Administrator Analytics, Exam Rules, Audit Logs & Governance
+- `src/services` — Firebase SDK initialization, collection constants, and Demo Mode service abstraction

@@ -1,0 +1,132 @@
+{
+  "brand": {
+    "name": "ScribeMate",
+    "tagline": "Find the Right Assistance, at the Right Time."
+  },
+  "nav": {
+    "home": "Home",
+    "services": "Services",
+    "howItWorks": "How It Works",
+    "about": "About Us",
+    "becomeVolunteer": "Become a Helper",
+    "accessibility": "Accessibility",
+    "login": "Login",
+    "getStarted": "Get Started",
+    "dashboard": "Dashboard",
+    "logout": "Sign Out"
+  },
+  "hero": {
+    "badge": "Inclusive Assistance & Verified Volunteer Matching",
+    "headline": "The Right Help. At the Right Time.",
+    "subheadline": "Connect with verified helpers for exam writing assistance and everyday support.",
+    "primaryCta": "Need Help",
+    "secondaryCta": "Become a Helper",
+    "trustNote": "Designed for accessibility, dignity, and institutional accountability."
+  },
+  "services": {
+    "heading": "Assistance Designed Around Real Needs",
+    "subheading": "Whether preparing for an important examination or navigating everyday tasks, ScribeMate helps connect you with vetted, compassionate support.",
+    "bookAction": "Book Assistance",
+    "items": {
+      "examScribe": {
+        "title": "Exam Writing Assistance",
+        "description": "Find a verified helper to read questions clearly and write your exam under authority rules."
+      },
+      "docReading": {
+        "title": "Reading Assistance",
+        "description": "Get clear, patient help reading books, letters, notices, and study materials."
+      },
+      "formFilling": {
+        "title": "Form Filling Assistance",
+        "description": "Get careful help completing scholarship, government, college, and bank forms."
+      },
+      "hospital": {
+        "title": "Hospital Assistance",
+        "description": "Find someone dependable to accompany you to appointments and read prescriptions."
+      },
+      "everyday": {
+        "title": "Everyday Assistance",
+        "description": "Trusted support for elderly people, persons with disabilities, and injury recovery."
+      },
+      "recurring": {
+        "title": "Recurring Assistance",
+        "description": "Scheduled weekly study reading or repeat clinic companionship."
+      }
+    }
+  },
+  "howItWorks": {
+    "heading": "How ScribeMate Works",
+    "subheading": "A transparent four-step workflow built with consent, verification, and clear communication at every stage.",
+    "steps": [
+      {
+        "title": "Create a request",
+        "description": "Share what assistance you need, preferred language, schedule, and accessibility preferences using text or voice input."
+      },
+      {
+        "title": "Find suitable volunteers",
+        "description": "Our matching workflow identifies verified volunteers with the right language, qualifications, and availability."
+      },
+      {
+        "title": "Review and confirm",
+        "description": "Review volunteer profiles and eligibility checks. Examination requests follow institutional authority approval."
+      },
+      {
+        "title": "Receive assistance",
+        "description": "Track your request status, coordinate safely, and receive dependable assistance with optional backup support."
+      }
+    ]
+  },
+  "accessibility": {
+    "title": "Accessibility Settings",
+    "subtitle": "Customize your viewing and interaction experience across ScribeMate.",
+    "highContrast": "High Contrast Mode",
+    "highContrastDesc": "Maximize contrast between text, borders, and backgrounds.",
+    "fontSize": "Text Size",
+    "reducedMotion": "Reduce Motion",
+    "reducedMotionDesc": "Minimize animations and transitions across all pages.",
+    "tts": "Read Page Aloud (Text-to-Speech)",
+    "ttsPlay": "Listen to Page Summary",
+    "ttsStop": "Stop Reading",
+    "language": "Language",
+    "reset": "Reset to Defaults",
+    "skipToContent": "Skip to main content",
+    "panelOpen": "Open accessibility settings"
+  },
+  "examNotice": "Final examination scribe approval belongs to the examination authority.",
+  "demoNotice": "Demo Mode Active — Using local synthetic data. Verification, approvals, and notifications shown here are simulated for evaluation until Firebase backend is connected.",
+  "auth": {
+    "loginTitle": "Welcome back to ScribeMate",
+    "loginSubtitle": "Sign in to manage requests, assignments, or institutional approvals.",
+    "registerTitle": "Create your ScribeMate account",
+    "registerSubtitle": "Select your role to begin a tailored onboarding experience.",
+    "email": "Email address",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "fullName": "Full name",
+    "phone": "Phone number",
+    "role": "Account role",
+    "signIn": "Sign In",
+    "createAccount": "Create Account",
+    "forgotPassword": "Forgot password?",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "adminNote": "Administrator accounts are provisioned securely by the backend and cannot be self-registered."
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "back": "Back",
+    "next": "Next",
+    "loading": "Loading...",
+    "search": "Search...",
+    "filter": "Filter",
+    "status": "Status",
+    "actions": "Actions",
+    "viewDetails": "View Details",
+    "close": "Close",
+    "approve": "Approve",
+    "decline": "Decline",
+    "confirm": "Confirm"
+  }
+}

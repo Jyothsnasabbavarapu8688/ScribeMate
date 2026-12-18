@@ -1,4 +1,11 @@
-node_modules/
-lib/
+node_modules
+dist
 .env
+.env.local
+.firebase
+firebase-debug.log
+
+/ScribeMate/
+/functions/lib/
 *.log
+.env.*.local

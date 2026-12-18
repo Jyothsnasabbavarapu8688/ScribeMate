@@ -1,13 +1,1024 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Clients may only READ their own data. ALL writes go through Cloud Functions.
-    match /users/{uid}            { allow read: if request.auth != null && request.auth.uid == uid; allow write: if false; }
-    match /volunteerProfiles/{uid}{ allow read: if request.auth != null && request.auth.uid == uid; allow write: if false; }
-    match /requests/{id}          { allow read: if request.auth != null && resource.data.beneficiaryId == request.auth.uid; allow write: if false; }
-    match /matches/{id}           { allow read: if request.auth != null && (resource.data.beneficiaryId == request.auth.uid || resource.data.primaryId == request.auth.uid); allow write: if false; }
-    match /notifications/{id}     { allow read: if request.auth != null && resource.data.userId == request.auth.uid; allow write: if false; }
-    match /examRules/{id}         { allow read: if request.auth != null; allow write: if false; }
-    match /{document=**}          { allow read, write: if false; }
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Project: ScribeMate (scribe-mate-f7b5e)
+    //
+    // Collection: users
+    // Document ID: {uid} (matches Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, must equal {uid})
+    //   - name: string (required, 1..100 chars)
+    //   - email: string (required, valid email, <= 254 chars)
+    //   - phone: string (optional, <= 30 chars)
+    //   - role: string (required, 'beneficiary' | 'volunteer' | 'caregiver' | 'admin'; non-admin cannot self-assign 'admin' or mutate role)
+    //   - city: string (optional, <= 100 chars)
+    //   - preferredLanguage: string (optional, <= 60 chars)
+    //   - accountStatus: string (required, 'Active' | 'Blocked'; only admin can change)
+    //   - disabilityCategory: string (optional, <= 50 chars)
+    //   - disabilityLabel: string (optional, <= 120 chars)
+    //   - emergencyContact: map (optional, keys: name, relation, phone)
+    //   - profileCompleted: bool (optional)
+    //   - emailVerified: bool (optional)
+    //   - accessibilityNeeds: list<string> (optional, <= 10 items, <= 100 chars each)
+    //   - defaultA11y: list<string> (optional, <= 10 items, <= 100 chars each)
+    //   - voiceCommandEnabled: bool (optional)
+    //   - onboardingNotes: string (optional, <= 500 chars)
+    //   - blockReason: string (optional, <= 300 chars; admin moderation note)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: volunteerProfiles
+    // Document ID: {profileId} (typically Firebase Auth UID)
+    // Fields:
+    //   - userId: string (required, immutable, <= 128 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - initials: string (optional, 1..5 chars)
+    //   - verificationStatus: string (required, 'Pending' | 'Verified' | 'Blocked' | 'Declined'; only admin can modify)
+    //   - qualifications: string (optional, <= 300 chars)
+    //   - skills: list<string> (optional, <= 10 items, <= 60 chars each)
+    //   - languages: list<string> (optional, <= 10 items, <= 40 chars each)
+    //   - serviceLocations: list<string> (optional, <= 10 items, <= 120 chars each)
+    //   - approxDistanceKm: number (optional, 0..1000)
+    //   - availabilitySummary: string (optional, <= 200 chars)
+    //   - completedCount: int (optional, 0..100000; immutable for non-admin)
+    //   - documentsSubmitted: list<map> (optional, <= 10 items, validated map fields)
+    //   - trainingCompleted: list<string> (optional, <= 10 items, <= 100 chars each)
+    //   - protectedContact: map (optional, keys: email, phone)
+    //   - calendarSlots: list<map> (optional, <= 20 items, validated map fields)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: requests
+    // Document ID: {requestId}
+    // Fields:
+    //   - beneficiaryId: string (required, immutable, <= 128 chars)
+    //   - beneficiaryName: string (optional, <= 100 chars)
+    //   - caregiverId: string (optional, immutable if set, <= 128 chars)
+    //   - category: string (required, allowed assistance categories)
+    //   - title: string (required, 1..200 chars)
+    //   - description: string (optional, <= 2000 chars)
+    //   - preferredLanguage: string (optional, <= 60 chars)
+    //   - requiredSkills: list<string> (optional, <= 10 items, <= 60 chars each)
+    //   - date: string (optional, <= 30 chars)
+    //   - time: string (optional, <= 30 chars)
+    //   - durationHours: number (optional, > 0 and <= 24)
+    //   - location: string (optional, <= 200 chars)
+    //   - accessibilityRequirements: list<string> (optional, <= 10 items, <= 120 chars each)
+    //   - isExamRequest: bool (required)
+    //   - examDetails: map | null (optional, structured exam metadata)
+    //   - status: string (required, workflow enum)
+    //   - primaryVolunteerId: string | null (optional, <= 128 chars)
+    //   - backupVolunteerId: string | null (optional, <= 128 chars)
+    //   - authorizedContactVisible: bool (optional)
+    //   - history: list<map> (optional, <= 20 items, validated map fields)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: matches
+    // Document ID: {matchId}
+    // Fields:
+    //   - requestId: string (required, immutable, <= 128 chars)
+    //   - volunteerId: string (required, immutable, <= 128 chars)
+    //   - advisoryNote: string (optional, <= 500 chars)
+    //   - eligibilityReviewStatus: string (optional, <= 150 chars)
+    //   - advisoryCriteria: list<string> (optional, <= 10 items, <= 100 chars each)
+    //   - status: string (required, 'Proposed' | 'Pending User Review' | 'Approved by User' | 'Accepted by Volunteer' | 'Declined')
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: consents
+    // Document ID: {consentId} (recommended deterministic ID: {caregiverId}_{beneficiaryId})
+    // Fields:
+    //   - caregiverId: string (required, immutable, <= 128 chars)
+    //   - beneficiaryId: string (required, immutable, <= 128 chars)
+    //   - beneficiaryName: string (optional, <= 100 chars)
+    //   - caregiverName: string (optional, <= 100 chars)
+    //   - relationship: string (required, 1..100 chars)
+    //   - permissionStatus: string (required, 'Pending' | 'Granted' | 'Revoked' | 'Expired')
+    //   - scope: list<string> (optional, <= 10 items, <= 120 chars each)
+    //   - grantedAt: string (optional, <= 40 chars)
+    //   - expiresAt: string (optional, <= 80 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: disabilityCertificates
+    // Document ID: {certId}
+    // Fields:
+    //   - userId: string (required, immutable, <= 128 chars)
+    //   - beneficiaryName: string (optional, <= 100 chars)
+    //   - disabilityType: string (optional, <= 120 chars)
+    //   - certificateType: string (required, 1..150 chars)
+    //   - referenceNumber: string (optional, <= 100 chars)
+    //   - fileName: string (required, 1..255 chars)
+    //   - fileSizeLabel: string (optional, <= 30 chars)
+    //   - fileUrl: string (optional, valid https/http URL, <= 1000 chars)
+    //   - storagePath: string (optional, scoped path, <= 300 chars)
+    //   - status: string (required, 'Under Review' | 'Verified' | 'Declined'; only admin updates)
+    //   - uploadedAt: string (optional, <= 40 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: examRules
+    // Document ID: {ruleId}
+    // Fields:
+    //   - authority: string (required, 1..200 chars)
+    //   - allowOwnScribe: bool (required)
+    //   - allowInstitutionPanel: bool (required)
+    //   - maxScribeQualification: string (required, 1..300 chars)
+    //   - backupAllowed: bool (optional)
+    //   - compensatoryTimePerHourMin: number (optional, 0..120)
+    //   - notes: string (optional, <= 1000 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: notifications
+    // Document ID: {notifId}
+    // Fields:
+    //   - userId: string (required, immutable, target UID or 'all', <= 128 chars)
+    //   - type: string (required, 1..80 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - message: string (required, 1..1000 chars)
+    //   - read: bool (required)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: feedback
+    // Document ID: {feedbackId}
+    // Fields:
+    //   - submittedByUid: string (required, immutable, <= 128 chars)
+    //   - submittedBy: string (optional, <= 100 chars)
+    //   - requestId: string (optional, <= 128 chars)
+    //   - type: string (required, 'Feedback' | 'Complaint' | 'Behavior Report')
+    //   - rating: int (optional, 1..5)
+    //   - subject: string (required, 1..200 chars)
+    //   - details: string (required, 1..2000 chars)
+    //   - status: string (required, 'Open' | 'Under Review' | 'Resolved'; only admin updates)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: auditLogs
+    // Document ID: {logId}
+    // Fields:
+    //   - actor: string (required, 1..100 chars)
+    //   - actorUid: string (optional, <= 128 chars)
+    //   - role: string (required, 'beneficiary' | 'volunteer' | 'caregiver' | 'admin' | 'institution')
+    //   - action: string (required, 1..100 chars)
+    //   - target: string (required, 1..200 chars)
+    //   - timestamp: string (optional, <= 60 chars)
+    //   - note: string (optional, <= 500 chars)
+    //   - createdAt: timestamp (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    // Active registered user (exists in users collection and is not Blocked)
+    function isActiveUser() {
+      return isAuthenticated() &&
+             userDocExists(request.auth.uid) &&
+             getUserData(request.auth.uid).accountStatus != 'Blocked';
+    }
+
+    // Authority derived strictly from trusted server-side / admin-managed user role
+    function isAdmin() {
+      return isAuthenticated() &&
+             userDocExists(request.auth.uid) &&
+             getUserData(request.auth.uid).role == 'admin' &&
+             getUserData(request.auth.uid).accountStatus != 'Blocked';
+    }
+
+    function isCaregiverUser() {
+      return isActiveUser() && getUserData(request.auth.uid).role == 'caregiver';
+    }
+
+    function isVerifiedVolunteer() {
+      return isActiveUser() &&
+             exists(/databases/$(database)/documents/volunteerProfiles/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/volunteerProfiles/$(request.auth.uid)).data.verificationStatus == 'Verified';
+    }
+
+    function hasGrantedConsent(caregiverUid, beneficiaryUid) {
+      return exists(/databases/$(database)/documents/consents/$(caregiverUid + '_' + beneficiaryUid)) &&
+             get(/databases/$(database)/documents/consents/$(caregiverUid + '_' + beneficiaryUid)).data.caregiverId == caregiverUid &&
+             get(/databases/$(database)/documents/consents/$(caregiverUid + '_' + beneficiaryUid)).data.beneficiaryId == beneficiaryUid &&
+             get(/databases/$(database)/documents/consents/$(caregiverUid + '_' + beneficiaryUid)).data.permissionStatus == 'Granted';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 1000 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isScopedPath(path) {
+      return path is string &&
+             path.size() <= 300 &&
+             (path.matches("^users/" + request.auth.uid + "/.*") ||
+              path.matches("^disabilityCertificates/" + request.auth.uid + "/.*"));
+    }
+
+    function isRecent(time) {
+      return time is timestamp &&
+             time > request.time - duration.value(5, 'm') &&
+             time <= request.time;
+    }
+
+    function isValidOptionalStringVal(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidStringItem(arr, idx, maxLen) {
+      return arr.size() <= idx ||
+             (arr[idx] is string && arr[idx].size() > 0 && arr[idx].size() <= maxLen);
+    }
+
+    // Validates bounded list of non-empty strings (up to 10 items) without loops
+    function isValidStringList10(arr, maxSize, maxLen) {
+      return arr is list &&
+             arr.size() <= maxSize &&
+             maxSize <= 10 &&
+             isValidStringItem(arr, 0, maxLen) &&
+             isValidStringItem(arr, 1, maxLen) &&
+             isValidStringItem(arr, 2, maxLen) &&
+             isValidStringItem(arr, 3, maxLen) &&
+             isValidStringItem(arr, 4, maxLen) &&
+             isValidStringItem(arr, 5, maxLen) &&
+             isValidStringItem(arr, 6, maxLen) &&
+             isValidStringItem(arr, 7, maxLen) &&
+             isValidStringItem(arr, 8, maxLen) &&
+             isValidStringItem(arr, 9, maxLen);
+    }
+
+    function isValidDocSubmittedItem(arr, idx) {
+      return arr.size() <= idx ||
+             (arr[idx] is map &&
+              arr[idx].keys().hasOnly(['id', 'name', 'status', 'uploadedAt', 'fileUrl']) &&
+              isValidOptionalStringVal(arr[idx], 'id', 1, 64) &&
+              isValidOptionalStringVal(arr[idx], 'name', 1, 200) &&
+              (!('status' in arr[idx]) || arr[idx].status in ['Under Review', 'Verified', 'Declined']) &&
+              isValidOptionalStringVal(arr[idx], 'uploadedAt', 0, 40) &&
+              (!('fileUrl' in arr[idx]) || isValidUrl(arr[idx].fileUrl)));
+    }
+
+    function isValidDocumentsSubmittedList(arr) {
+      return arr is list &&
+             arr.size() <= 10 &&
+             isValidDocSubmittedItem(arr, 0) &&
+             isValidDocSubmittedItem(arr, 1) &&
+             isValidDocSubmittedItem(arr, 2) &&
+             isValidDocSubmittedItem(arr, 3) &&
+             isValidDocSubmittedItem(arr, 4) &&
+             isValidDocSubmittedItem(arr, 5) &&
+             isValidDocSubmittedItem(arr, 6) &&
+             isValidDocSubmittedItem(arr, 7) &&
+             isValidDocSubmittedItem(arr, 8) &&
+             isValidDocSubmittedItem(arr, 9);
+    }
+
+    function isValidCalendarSlotItem(arr, idx) {
+      return arr.size() <= idx ||
+             (arr[idx] is map &&
+              arr[idx].keys().hasOnly(['id', 'dayLabel', 'timeRange', 'status', 'note']) &&
+              isValidOptionalStringVal(arr[idx], 'id', 1, 64) &&
+              isValidOptionalStringVal(arr[idx], 'dayLabel', 1, 60) &&
+              isValidOptionalStringVal(arr[idx], 'timeRange', 1, 60) &&
+              (!('status' in arr[idx]) || arr[idx].status in ['available', 'unavailable', 'booked']) &&
+              isValidOptionalStringVal(arr[idx], 'note', 0, 200));
+    }
+
+    function isValidCalendarSlotsList(arr) {
+      return arr is list &&
+             arr.size() <= 20 &&
+             isValidCalendarSlotItem(arr, 0) &&
+             isValidCalendarSlotItem(arr, 1) &&
+             isValidCalendarSlotItem(arr, 2) &&
+             isValidCalendarSlotItem(arr, 3) &&
+             isValidCalendarSlotItem(arr, 4) &&
+             isValidCalendarSlotItem(arr, 5) &&
+             isValidCalendarSlotItem(arr, 6) &&
+             isValidCalendarSlotItem(arr, 7) &&
+             isValidCalendarSlotItem(arr, 8) &&
+             isValidCalendarSlotItem(arr, 9) &&
+             isValidCalendarSlotItem(arr, 10) &&
+             isValidCalendarSlotItem(arr, 11) &&
+             isValidCalendarSlotItem(arr, 12) &&
+             isValidCalendarSlotItem(arr, 13) &&
+             isValidCalendarSlotItem(arr, 14) &&
+             isValidCalendarSlotItem(arr, 15) &&
+             isValidCalendarSlotItem(arr, 16) &&
+             isValidCalendarSlotItem(arr, 17) &&
+             isValidCalendarSlotItem(arr, 18) &&
+             isValidCalendarSlotItem(arr, 19);
+    }
+
+    function isValidHistoryItem(arr, idx) {
+      return arr.size() <= idx ||
+             (arr[idx] is map &&
+              arr[idx].keys().hasOnly(['status', 'timestamp', 'note']) &&
+              isValidOptionalStringVal(arr[idx], 'status', 1, 60) &&
+              isValidOptionalStringVal(arr[idx], 'timestamp', 0, 40) &&
+              isValidOptionalStringVal(arr[idx], 'note', 0, 300));
+    }
+
+    function isValidHistoryList(arr) {
+      return arr is list &&
+             arr.size() <= 20 &&
+             isValidHistoryItem(arr, 0) &&
+             isValidHistoryItem(arr, 1) &&
+             isValidHistoryItem(arr, 2) &&
+             isValidHistoryItem(arr, 3) &&
+             isValidHistoryItem(arr, 4) &&
+             isValidHistoryItem(arr, 5) &&
+             isValidHistoryItem(arr, 6) &&
+             isValidHistoryItem(arr, 7) &&
+             isValidHistoryItem(arr, 8) &&
+             isValidHistoryItem(arr, 9) &&
+             isValidHistoryItem(arr, 10) &&
+             isValidHistoryItem(arr, 11) &&
+             isValidHistoryItem(arr, 12) &&
+             isValidHistoryItem(arr, 13) &&
+             isValidHistoryItem(arr, 14) &&
+             isValidHistoryItem(arr, 15) &&
+             isValidHistoryItem(arr, 16) &&
+             isValidHistoryItem(arr, 17) &&
+             isValidHistoryItem(arr, 18) &&
+             isValidHistoryItem(arr, 19);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidEmergencyContact(ec) {
+      return ec is map &&
+             ec.keys().hasOnly(['name', 'relation', 'phone']) &&
+             isValidOptionalStringVal(ec, 'name', 0, 100) &&
+             isValidOptionalStringVal(ec, 'relation', 0, 60) &&
+             isValidOptionalStringVal(ec, 'phone', 0, 30);
+    }
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields([
+               'uid', 'name', 'email', 'phone', 'role', 'city', 'preferredLanguage',
+               'accountStatus', 'disabilityCategory', 'disabilityLabel',
+               'emergencyContact', 'profileCompleted', 'emailVerified',
+               'accessibilityNeeds', 'defaultA11y', 'voiceCommandEnabled',
+               'onboardingNotes', 'blockReason', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['uid', 'name', 'email', 'role', 'accountStatus']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidEmail(data.email) &&
+             isValidOptionalStringVal(data, 'phone', 0, 30) &&
+             data.role in ['beneficiary', 'volunteer', 'caregiver', 'admin'] &&
+             isValidOptionalStringVal(data, 'city', 0, 100) &&
+             isValidOptionalStringVal(data, 'preferredLanguage', 0, 60) &&
+             data.accountStatus in ['Active', 'Blocked'] &&
+             isValidOptionalStringVal(data, 'disabilityCategory', 0, 50) &&
+             isValidOptionalStringVal(data, 'disabilityLabel', 0, 120) &&
+             (!('emergencyContact' in data) || isValidEmergencyContact(data.emergencyContact)) &&
+             (!('profileCompleted' in data) || data.profileCompleted is bool) &&
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('voiceCommandEnabled' in data) || data.voiceCommandEnabled is bool) &&
+             isValidOptionalStringVal(data, 'onboardingNotes', 0, 500) &&
+             isValidOptionalStringVal(data, 'blockReason', 0, 300) &&
+             (!('accessibilityNeeds' in data) || isValidStringList10(data.accessibilityNeeds, 10, 100)) &&
+             (!('defaultA11y' in data) || isValidStringList10(data.defaultA11y, 10, 100)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidProtectedContact(contact) {
+      return contact is map &&
+             contact.keys().hasOnly(['email', 'phone']) &&
+             (!('email' in contact) || contact.email == '' || isValidEmail(contact.email)) &&
+             isValidOptionalStringVal(contact, 'phone', 0, 30);
+    }
+
+    function isValidVolunteerProfile(data) {
+      return hasOnlyAllowedFields([
+               'userId', 'name', 'initials', 'verificationStatus', 'qualifications',
+               'skills', 'languages', 'serviceLocations', 'approxDistanceKm',
+               'availabilitySummary', 'completedCount', 'documentsSubmitted',
+               'trainingCompleted', 'protectedContact', 'calendarSlots',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['userId', 'name', 'verificationStatus']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidOptionalStringVal(data, 'initials', 1, 5) &&
+             data.verificationStatus in ['Pending', 'Verified', 'Blocked', 'Declined'] &&
+             isValidOptionalStringVal(data, 'qualifications', 0, 300) &&
+             (!('skills' in data) || isValidStringList10(data.skills, 10, 60)) &&
+             (!('languages' in data) || isValidStringList10(data.languages, 10, 40)) &&
+             (!('serviceLocations' in data) || isValidStringList10(data.serviceLocations, 10, 120)) &&
+             (!('approxDistanceKm' in data) || (data.approxDistanceKm is number && data.approxDistanceKm >= 0 && data.approxDistanceKm <= 1000)) &&
+             isValidOptionalStringVal(data, 'availabilitySummary', 0, 200) &&
+             (!('completedCount' in data) || (data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 100000)) &&
+             (!('documentsSubmitted' in data) || isValidDocumentsSubmittedList(data.documentsSubmitted)) &&
+             (!('trainingCompleted' in data) || isValidStringList10(data.trainingCompleted, 10, 100)) &&
+             (!('protectedContact' in data) || isValidProtectedContact(data.protectedContact)) &&
+             (!('calendarSlots' in data) || isValidCalendarSlotsList(data.calendarSlots)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidExamDetails(exam) {
+      return exam is map &&
+             exam.keys().hasOnly([
+               'authority', 'examName', 'subject', 'requiredQualification',
+               'scribeMode', 'institutionApprovalStatus', 'supportingInfo'
+             ]) &&
+             isValidOptionalStringVal(exam, 'authority', 0, 200) &&
+             isValidOptionalStringVal(exam, 'examName', 0, 200) &&
+             isValidOptionalStringVal(exam, 'subject', 0, 150) &&
+             isValidOptionalStringVal(exam, 'requiredQualification', 0, 250) &&
+             isValidOptionalStringVal(exam, 'scribeMode', 0, 100) &&
+             (!('institutionApprovalStatus' in exam) || exam.institutionApprovalStatus in ['Pending', 'Approved', 'Rejected']) &&
+             isValidOptionalStringVal(exam, 'supportingInfo', 0, 500);
+    }
+
+    function isValidRequest(data) {
+      return hasOnlyAllowedFields([
+               'beneficiaryId', 'beneficiaryName', 'caregiverId', 'category',
+               'title', 'description', 'preferredLanguage', 'requiredSkills',
+               'date', 'time', 'durationHours', 'location',
+               'accessibilityRequirements', 'isExamRequest', 'examDetails',
+               'status', 'primaryVolunteerId', 'backupVolunteerId',
+               'authorizedContactVisible', 'history', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['beneficiaryId', 'category', 'title', 'status', 'isExamRequest']) &&
+             data.beneficiaryId is string && data.beneficiaryId.size() > 0 && data.beneficiaryId.size() <= 128 &&
+             isValidOptionalStringVal(data, 'beneficiaryName', 0, 100) &&
+             isValidOptionalStringVal(data, 'caregiverId', 1, 128) &&
+             data.category in [
+               'Exam Writing Assistance', 'Examination Scribe',
+               'Reading Assistance', 'Document Reading',
+               'Form Filling Assistance', 'Form Filling',
+               'Hospital Assistance', 'Hospital Accompaniment',
+               'Everyday Assistance', 'Recurring Assistance'
+             ] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isValidOptionalStringVal(data, 'description', 0, 2000) &&
+             isValidOptionalStringVal(data, 'preferredLanguage', 0, 60) &&
+             (!('requiredSkills' in data) || isValidStringList10(data.requiredSkills, 10, 60)) &&
+             isValidOptionalStringVal(data, 'date', 0, 30) &&
+             isValidOptionalStringVal(data, 'time', 0, 30) &&
+             (!('durationHours' in data) || (data.durationHours is number && data.durationHours > 0 && data.durationHours <= 24)) &&
+             isValidOptionalStringVal(data, 'location', 0, 200) &&
+             (!('accessibilityRequirements' in data) || isValidStringList10(data.accessibilityRequirements, 10, 120)) &&
+             data.isExamRequest is bool &&
+             (!('examDetails' in data) || data.examDetails == null || isValidExamDetails(data.examDetails)) &&
+             data.status in [
+               'Draft', 'Request Submitted', 'Booking Submitted',
+               'Searching for Volunteers', 'Finding a Helper',
+               'Eligibility Review', 'Approval Required', 'Approval Pending',
+               'Volunteer Confirmed', 'Helper Confirmed',
+               'Assistance Scheduled', 'In Progress',
+               'Completed', 'Cancelled', 'Rejected', 'Replacement Pending'
+             ] &&
+             (!('primaryVolunteerId' in data) || data.primaryVolunteerId == null ||
+              (data.primaryVolunteerId is string && data.primaryVolunteerId.size() > 0 && data.primaryVolunteerId.size() <= 128)) &&
+             (!('backupVolunteerId' in data) || data.backupVolunteerId == null ||
+              (data.backupVolunteerId is string && data.backupVolunteerId.size() > 0 && data.backupVolunteerId.size() <= 128)) &&
+             (!('authorizedContactVisible' in data) || data.authorizedContactVisible is bool) &&
+             (!('history' in data) || isValidHistoryList(data.history)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidMatch(data) {
+      return hasOnlyAllowedFields([
+               'requestId', 'volunteerId', 'advisoryNote',
+               'eligibilityReviewStatus', 'advisoryCriteria', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['requestId', 'volunteerId', 'status']) &&
+             data.requestId is string && data.requestId.size() > 0 && data.requestId.size() <= 128 &&
+             data.volunteerId is string && data.volunteerId.size() > 0 && data.volunteerId.size() <= 128 &&
+             isValidOptionalStringVal(data, 'advisoryNote', 0, 500) &&
+             isValidOptionalStringVal(data, 'eligibilityReviewStatus', 0, 150) &&
+             (!('advisoryCriteria' in data) || isValidStringList10(data.advisoryCriteria, 10, 100)) &&
+             data.status in ['Proposed', 'Pending User Review', 'Approved by User', 'Accepted by Volunteer', 'Declined'] &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidConsent(data) {
+      return hasOnlyAllowedFields([
+               'caregiverId', 'beneficiaryId', 'beneficiaryName', 'caregiverName',
+               'relationship', 'permissionStatus', 'scope', 'grantedAt',
+               'expiresAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['caregiverId', 'beneficiaryId', 'relationship', 'permissionStatus']) &&
+             data.caregiverId is string && data.caregiverId.size() > 0 && data.caregiverId.size() <= 128 &&
+             data.beneficiaryId is string && data.beneficiaryId.size() > 0 && data.beneficiaryId.size() <= 128 &&
+             data.caregiverId != data.beneficiaryId &&
+             isValidOptionalStringVal(data, 'beneficiaryName', 0, 100) &&
+             isValidOptionalStringVal(data, 'caregiverName', 0, 100) &&
+             data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 100 &&
+             data.permissionStatus in ['Pending', 'Granted', 'Revoked', 'Expired'] &&
+             (!('scope' in data) || isValidStringList10(data.scope, 10, 120)) &&
+             isValidOptionalStringVal(data, 'grantedAt', 0, 40) &&
+             isValidOptionalStringVal(data, 'expiresAt', 0, 80) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidDisabilityCertificate(data) {
+      return hasOnlyAllowedFields([
+               'userId', 'beneficiaryName', 'disabilityType', 'certificateType',
+               'referenceNumber', 'fileName', 'fileSizeLabel', 'fileUrl',
+               'storagePath', 'status', 'uploadedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['userId', 'certificateType', 'fileName', 'status']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             isValidOptionalStringVal(data, 'beneficiaryName', 0, 100) &&
+             isValidOptionalStringVal(data, 'disabilityType', 0, 120) &&
+             data.certificateType is string && data.certificateType.size() >= 1 && data.certificateType.size() <= 150 &&
+             isValidOptionalStringVal(data, 'referenceNumber', 0, 100) &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+             isValidOptionalStringVal(data, 'fileSizeLabel', 0, 30) &&
+             (!('fileUrl' in data) || isValidUrl(data.fileUrl)) &&
+             (!('storagePath' in data) || isScopedPath(data.storagePath)) &&
+             data.status in ['Under Review', 'Verified', 'Declined'] &&
+             isValidOptionalStringVal(data, 'uploadedAt', 0, 40) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidExamRule(data) {
+      return hasOnlyAllowedFields([
+               'authority', 'allowOwnScribe', 'allowInstitutionPanel',
+               'maxScribeQualification', 'backupAllowed',
+               'compensatoryTimePerHourMin', 'notes', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['authority', 'allowOwnScribe', 'allowInstitutionPanel', 'maxScribeQualification']) &&
+             data.authority is string && data.authority.size() >= 1 && data.authority.size() <= 200 &&
+             data.allowOwnScribe is bool &&
+             data.allowInstitutionPanel is bool &&
+             data.maxScribeQualification is string && data.maxScribeQualification.size() >= 1 && data.maxScribeQualification.size() <= 300 &&
+             (!('backupAllowed' in data) || data.backupAllowed is bool) &&
+             (!('compensatoryTimePerHourMin' in data) || (data.compensatoryTimePerHourMin is number && data.compensatoryTimePerHourMin >= 0 && data.compensatoryTimePerHourMin <= 120)) &&
+             isValidOptionalStringVal(data, 'notes', 0, 1000) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields([
+               'userId', 'type', 'title', 'message', 'read', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['userId', 'type', 'title', 'message', 'read']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.type is string && data.type.size() >= 1 && data.type.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.read is bool &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidFeedback(data) {
+      return hasOnlyAllowedFields([
+               'submittedByUid', 'submittedBy', 'requestId', 'type',
+               'rating', 'subject', 'details', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['submittedByUid', 'type', 'subject', 'details', 'status']) &&
+             data.submittedByUid is string && data.submittedByUid.size() > 0 && data.submittedByUid.size() <= 128 &&
+             isValidOptionalStringVal(data, 'submittedBy', 0, 100) &&
+             isValidOptionalStringVal(data, 'requestId', 0, 128) &&
+             data.type in ['Feedback', 'Complaint', 'Behavior Report'] &&
+             (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 2000 &&
+             data.status in ['Open', 'Under Review', 'Resolved'] &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAuditLog(data) {
+      return hasOnlyAllowedFields([
+               'actor', 'actorUid', 'role', 'action', 'target', 'timestamp', 'note', 'createdAt'
+             ]) &&
+             hasRequiredFields(['actor', 'role', 'action', 'target']) &&
+             data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 100 &&
+             isValidOptionalStringVal(data, 'actorUid', 1, 128) &&
+             data.role in ['beneficiary', 'volunteer', 'caregiver', 'admin', 'institution'] &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
+             data.target is string && data.target.size() >= 1 && data.target.size() <= 200 &&
+             isValidOptionalStringVal(data, 'timestamp', 0, 60) &&
+             isValidOptionalStringVal(data, 'note', 0, 500) &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Users Collection (strict PII isolation & anti-escalation)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isAuthenticated() &&
+                       isValidUser(request.resource.data) &&
+                       request.resource.data.uid == uid &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         (isOwner(uid) &&
+                          request.resource.data.role in ['beneficiary', 'volunteer', 'caregiver'] &&
+                          request.resource.data.accountStatus == 'Active' &&
+                          !('blockReason' in request.resource.data)) ||
+                         isAdmin()
+                       );
+
+      allow update: if isAuthenticated() &&
+                       isValidUser(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                       (
+                         (isOwner(uid) &&
+                          resource.data.accountStatus != 'Blocked' &&
+                          areImmutableFieldsUnchanged(['role', 'accountStatus', 'blockReason'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 2. Volunteer Profiles Collection
+    // Note: protectedContact is included per app data model; in production consider moving
+    // email/phone to a separate private subcollection revealed only upon assignment confirmation.
+    match /volunteerProfiles/{profileId} {
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser() &&
+                       isValidVolunteerProfile(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         (profileId == request.auth.uid &&
+                          request.resource.data.userId == request.auth.uid &&
+                          getUserData(request.auth.uid).role == 'volunteer' &&
+                          request.resource.data.verificationStatus == 'Pending' &&
+                          (!('completedCount' in request.resource.data) || request.resource.data.completedCount == 0)) ||
+                         isAdmin()
+                       );
+
+      allow update: if isActiveUser() &&
+                       isValidVolunteerProfile(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
+                       (
+                         (resource.data.userId == request.auth.uid &&
+                          areImmutableFieldsUnchanged(['verificationStatus', 'completedCount'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. Assistance Requests Collection
+    match /requests/{requestId} {
+      function isAssignedVolunteer(reqData) {
+        return reqData.primaryVolunteerId == request.auth.uid ||
+               reqData.backupVolunteerId == request.auth.uid ||
+               (reqData.primaryVolunteerId is string &&
+                exists(/databases/$(database)/documents/volunteerProfiles/$(reqData.primaryVolunteerId)) &&
+                get(/databases/$(database)/documents/volunteerProfiles/$(reqData.primaryVolunteerId)).data.userId == request.auth.uid) ||
+               (reqData.backupVolunteerId is string &&
+                exists(/databases/$(database)/documents/volunteerProfiles/$(reqData.backupVolunteerId)) &&
+                get(/databases/$(database)/documents/volunteerProfiles/$(reqData.backupVolunteerId)).data.userId == request.auth.uid);
+      }
+
+      function isBeneficiaryOrCaregiver(reqData) {
+        return reqData.beneficiaryId == request.auth.uid ||
+               (isCaregiverUser() && hasGrantedConsent(request.auth.uid, reqData.beneficiaryId));
+      }
+
+      function isOpenForVerifiedVolunteers(reqData) {
+        return isVerifiedVolunteer() &&
+               reqData.primaryVolunteerId == null &&
+               reqData.status in [
+                 'Request Submitted', 'Booking Submitted',
+                 'Searching for Volunteers', 'Finding a Helper',
+                 'Replacement Pending'
+               ];
+      }
+
+      function validBeneficiaryUpdateTransition(prev, next) {
+        return (prev.status == 'Draft' && next.status in ['Draft', 'Request Submitted', 'Booking Submitted', 'Cancelled']) ||
+               (prev.status in [
+                  'Request Submitted', 'Booking Submitted',
+                  'Searching for Volunteers', 'Finding a Helper',
+                  'Eligibility Review', 'Approval Required', 'Approval Pending',
+                  'Volunteer Confirmed', 'Helper Confirmed',
+                  'Assistance Scheduled', 'Replacement Pending'
+                ] && next.status == 'Cancelled') ||
+               (prev.status in ['Searching for Volunteers', 'Finding a Helper', 'Approval Required', 'Approval Pending'] &&
+                ((!prev.isExamRequest && next.status in ['Volunteer Confirmed', 'Helper Confirmed']) ||
+                 (prev.isExamRequest && next.status in ['Eligibility Review', 'Approval Pending'] &&
+                  (!('authorizedContactVisible' in next) || next.authorizedContactVisible == false)))) ||
+               (next.status == prev.status &&
+                prev.status == 'Draft');
+      }
+
+      allow read: if isAdmin() ||
+                     (isActiveUser() &&
+                      (isBeneficiaryOrCaregiver(resource.data) ||
+                       isAssignedVolunteer(resource.data) ||
+                       isOpenForVerifiedVolunteers(resource.data)));
+
+      allow create: if isActiveUser() &&
+                       isValidRequest(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (
+                           (request.resource.data.beneficiaryId == request.auth.uid ||
+                            (isCaregiverUser() &&
+                             hasGrantedConsent(request.auth.uid, request.resource.data.beneficiaryId) &&
+                             (!('caregiverId' in request.resource.data) || request.resource.data.caregiverId == request.auth.uid))) &&
+                           request.resource.data.status in ['Draft', 'Request Submitted', 'Booking Submitted'] &&
+                           (!('primaryVolunteerId' in request.resource.data) || request.resource.data.primaryVolunteerId == null) &&
+                           (!('backupVolunteerId' in request.resource.data) || request.resource.data.backupVolunteerId == null) &&
+                           (!('authorizedContactVisible' in request.resource.data) || request.resource.data.authorizedContactVisible == false) &&
+                           (!('examDetails' in request.resource.data) ||
+                            request.resource.data.examDetails == null ||
+                            !('institutionApprovalStatus' in request.resource.data.examDetails) ||
+                            request.resource.data.examDetails.institutionApprovalStatus == 'Pending')
+                         )
+                       );
+
+      allow update: if isActiveUser() &&
+                       isValidRequest(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['beneficiaryId', 'caregiverId', 'createdAt']) &&
+                       (
+                         isAdmin() ||
+                         // Beneficiary or authorized caregiver updates
+                         (isBeneficiaryOrCaregiver(resource.data) &&
+                          areImmutableFieldsUnchanged(['backupVolunteerId']) &&
+                          (resource.data.status == 'Draft' || areImmutableFieldsUnchanged(['isExamRequest', 'examDetails'])) &&
+                          validBeneficiaryUpdateTransition(resource.data, request.resource.data)) ||
+                         // Verified volunteer accepting an open unassigned opportunity
+                         (isVerifiedVolunteer() &&
+                          resource.data.primaryVolunteerId == null &&
+                          resource.data.status in [
+                            'Request Submitted', 'Booking Submitted',
+                            'Searching for Volunteers', 'Finding a Helper',
+                            'Replacement Pending'
+                          ] &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['primaryVolunteerId', 'status', 'history', 'updatedAt']) &&
+                          request.resource.data.primaryVolunteerId == request.auth.uid &&
+                          ((resource.data.isExamRequest && request.resource.data.status in ['Eligibility Review', 'Approval Pending']) ||
+                           (!resource.data.isExamRequest && request.resource.data.status in ['Volunteer Confirmed', 'Helper Confirmed']))) ||
+                         // Assigned volunteer completing or requesting replacement
+                         (isAssignedVolunteer(resource.data) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'history', 'updatedAt']) &&
+                          ((resource.data.status in ['Volunteer Confirmed', 'Helper Confirmed', 'Assistance Scheduled', 'In Progress'] &&
+                            request.resource.data.status in ['Completed', 'Replacement Pending']) ||
+                           (resource.data.status in ['Eligibility Review', 'Approval Pending'] &&
+                            request.resource.data.status == 'Replacement Pending')))
+                       );
+
+      allow delete: if isAdmin() ||
+                       (isActiveUser() &&
+                        resource.data.beneficiaryId == request.auth.uid &&
+                        resource.data.status == 'Draft');
+    }
+
+    // 4. Smart Matching Proposals Collection
+    match /matches/{matchId} {
+      function isRequestOwner(reqId) {
+        return exists(/databases/$(database)/documents/requests/$(reqId)) &&
+               get(/databases/$(database)/documents/requests/$(reqId)).data.beneficiaryId == request.auth.uid;
+      }
+
+      function isMatchedVolunteer(volId) {
+        return volId == request.auth.uid ||
+               (exists(/databases/$(database)/documents/volunteerProfiles/$(volId)) &&
+                get(/databases/$(database)/documents/volunteerProfiles/$(volId)).data.userId == request.auth.uid);
+      }
+
+      allow read: if isAdmin() ||
+                     (isActiveUser() &&
+                      (isRequestOwner(resource.data.requestId) ||
+                       isMatchedVolunteer(resource.data.volunteerId)));
+
+      allow create: if isAdmin() &&
+                       isValidMatch(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt));
+
+      allow update: if isActiveUser() &&
+                       isValidMatch(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['requestId', 'volunteerId', 'createdAt']) &&
+                       (
+                         isAdmin() ||
+                         (isRequestOwner(resource.data.requestId) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          resource.data.status in ['Proposed', 'Pending User Review'] &&
+                          request.resource.data.status in ['Approved by User', 'Declined']) ||
+                         (isMatchedVolunteer(resource.data.volunteerId) &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          resource.data.status == 'Proposed' &&
+                          request.resource.data.status in ['Accepted by Volunteer', 'Declined'])
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 5. Caregiver Consents Collection
+    match /consents/{consentId} {
+      allow read: if isAdmin() ||
+                     (isActiveUser() &&
+                      (resource.data.caregiverId == request.auth.uid ||
+                       resource.data.beneficiaryId == request.auth.uid));
+
+      allow create: if isActiveUser() &&
+                       isValidConsent(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (request.resource.data.caregiverId == request.auth.uid &&
+                          request.resource.data.permissionStatus == 'Pending')
+                       );
+
+      allow update: if isActiveUser() &&
+                       isValidConsent(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['caregiverId', 'beneficiaryId', 'createdAt']) &&
+                       (
+                         isAdmin() ||
+                         // Beneficiary can grant or revoke consent
+                         (resource.data.beneficiaryId == request.auth.uid &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'permissionStatus', 'grantedAt', 'expiresAt', 'scope', 'updatedAt'
+                          ]) &&
+                          request.resource.data.permissionStatus in ['Granted', 'Revoked']) ||
+                         // Caregiver can only revoke an existing pending/granted request (never grant)
+                         (resource.data.caregiverId == request.auth.uid &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissionStatus', 'updatedAt']) &&
+                          resource.data.permissionStatus in ['Pending', 'Granted'] &&
+                          request.resource.data.permissionStatus == 'Revoked')
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. Disability Certificates Collection
+    match /disabilityCertificates/{certId} {
+      allow read: if isAdmin() ||
+                     (isActiveUser() && resource.data.userId == request.auth.uid);
+
+      allow create: if isActiveUser() &&
+                       isValidDisabilityCertificate(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (request.resource.data.userId == request.auth.uid &&
+                          request.resource.data.status == 'Under Review')
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidDisabilityCertificate(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
+                       request.resource.data.status in ['Under Review', 'Verified', 'Declined'];
+
+      allow delete: if isAdmin() ||
+                       (isActiveUser() && resource.data.userId == request.auth.uid);
+    }
+
+    // 7. Exam Rules Collection (reference guidelines)
+    match /examRules/{ruleId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAdmin() &&
+                       isValidExamRule(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt));
+
+      allow update: if isAdmin() &&
+                       isValidExamRule(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // 8. Notifications Collection
+    match /notifications/{notifId} {
+      allow read: if isAdmin() ||
+                     (isActiveUser() &&
+                      (resource.data.userId == request.auth.uid ||
+                       resource.data.userId == 'all'));
+
+      allow create: if isActiveUser() &&
+                       isValidNotification(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (request.resource.data.userId == request.auth.uid &&
+                          request.resource.data.read == false)
+                       );
+
+      allow update: if isActiveUser() &&
+                       isValidNotification(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
+                       (
+                         isAdmin() ||
+                         ((resource.data.userId == request.auth.uid ||
+                           resource.data.userId == 'all') &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() ||
+                       (isActiveUser() && resource.data.userId == request.auth.uid);
+    }
+
+    // 9. Feedback & Safeguarding Complaints Collection
+    match /feedback/{feedbackId} {
+      allow read: if isAdmin() ||
+                     (isActiveUser() && resource.data.submittedByUid == request.auth.uid);
+
+      allow create: if isActiveUser() &&
+                       isValidFeedback(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (request.resource.data.submittedByUid == request.auth.uid &&
+                          ((request.resource.data.type == 'Feedback' && request.resource.data.status in ['Open', 'Resolved']) ||
+                           (request.resource.data.type in ['Complaint', 'Behavior Report'] && request.resource.data.status == 'Open')))
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidFeedback(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'submittedByUid', 'submittedBy', 'requestId', 'type',
+                         'rating', 'subject', 'details', 'createdAt'
+                       ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // 10. Audit Logs Collection (append-only)
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+
+      allow create: if isActiveUser() &&
+                       isValidAuditLog(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || isRecent(request.resource.data.createdAt)) &&
+                       (
+                         isAdmin() ||
+                         (request.resource.data.role != 'admin' &&
+                          (!('actorUid' in request.resource.data) || request.resource.data.actorUid == request.auth.uid))
+                       );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Default Deny All Other Paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }
