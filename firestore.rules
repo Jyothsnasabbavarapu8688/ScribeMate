@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Clients may only READ their own data. ALL writes go through Cloud Functions.
+    match /users/{uid}            { allow read: if request.auth != null && request.auth.uid == uid; allow write: if false; }
+    match /volunteerProfiles/{uid}{ allow read: if request.auth != null && request.auth.uid == uid; allow write: if false; }
+    match /requests/{id}          { allow read: if request.auth != null && resource.data.beneficiaryId == request.auth.uid; allow write: if false; }
+    match /matches/{id}           { allow read: if request.auth != null && (resource.data.beneficiaryId == request.auth.uid || resource.data.primaryId == request.auth.uid); allow write: if false; }
+    match /notifications/{id}     { allow read: if request.auth != null && resource.data.userId == request.auth.uid; allow write: if false; }
+    match /examRules/{id}         { allow read: if request.auth != null; allow write: if false; }
+    match /{document=**}          { allow read, write: if false; }
+  }
+}
